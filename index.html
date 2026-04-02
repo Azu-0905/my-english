@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+ <title>速読英熟語 Audio Player Pro</title>
+ <!-- ライブラリ読み込み -->
+ <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+ <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+ <style>
+ :root {
+ --bg-dark: #020617;
+ --bg-card: #1e293b;
+ --primary: #6366f1;
+ --accent: #a855f7;
+ --text-main: #f8fafc;
+ --text-sub: #94a3b8;
+ --danger: #ef4444;
+ --success: #22c55e;
+ --warning: #f59e0b;
+ --nav-bg: rgba(15, 23, 42, 0.9);
+ }
+
+ * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+ body {
+ margin: 0; padding: 0;
+ font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+ background-color: var(--bg-dark);
+ color: var(--text-main);
+ height: 100vh;
+ overflow: hidden;
+ display: flex; flex-direction: column;
+ }
+
+ /* 共通スタイル */
+ .hidden { display: none !important; }
+ .btn-active:active { opacity: 0.6; transform: scale(0.95); }
+ button { cursor: pointer; border: none; transition: all 0.2s; }
+
+ /* ヘッダー: 学習時間表示 */
+ header {
+ padding: 12px 16px;
+ background: var(--bg-card);
+ display: flex; justify-content: space-between; align-items: center;
+ border-bottom: 1px solid rgba(255,255,255,0.1);
+ z-index: 100;
+ }
+ .study-stats { display: flex; align-items: center; gap: 8px; }
+ .time-badge {
+ background: linear-gradient(135deg, var(--primary), var(--accent));
+ padding: 4px 12px; border-radius: 20px;
+ font-size: 0.85rem; font-weight: bold;
+ }
+ .btn-sp {
+ background: #0077c7; color: white; padding: 5px 10px;
+ border-radius: 6px; font-size: 0.7rem; font-weight: bold;
+ }
+
+ /* メインエリア */
+ main { flex: 1; overflow-y: auto; position: relative; }
+
+ /* セクション共通 */
+ section { height: 100%; padding-bottom: 80px; }
+
+ /* 1. ファイル読み込み画面 */
+ #screen-load {
+ display: flex; flex-direction: column; align-items: center; justify-content: center;
+ padding: 20px; text-align: center;
+ }
+ .load-box {
+ background: var(--bg-card); padding: 25px; border-radius: 24px;
+ width: 100%; max-width: 400px; box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+ }
+ .file-input-group { margin-bottom: 15px; text-align: left; }
+ .file-input-group label { display: block; font-size: 0.8rem; color: var(--text-sub); margin-bottom: 5px; }
+ input[type="file"] {
+ width: 100%; background: var(--bg-dark); border: 1px dashed #475569;
+ padding: 10px; border-radius: 8px; color: var(--text-sub); font-size: 0.8rem;
+ }
+ .progress-wrapper {
+ width: 100%; height: 6px; background: #0f172a; border-radius: 3px;
+ margin: 20px 0; overflow: hidden; display: none;
+ }
+ #progress-bar { width: 0%; height: 100%; background: var(--primary); transition: width 0.2s; }
+ .btn-start {
+ width: 100%; padding: 15px; border-radius: 12px; font-weight: bold; font-size: 1rem;
+ background: var(--primary); color: white; margin-top: 10px;
+ }
+ .btn-start:disabled { background: #334155; color: #94a3b8; }
+
+ /* 2. リスト画面 */
+ .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; padding: 20px; }
+ .cat-card {
+ background: var(--bg-card); padding: 25px 15px; border-radius: 20px;
+ text-align: center; border: 1px solid rgba(255,255,255,0.05);
+ }
+ .cat-card i { font-size: 2rem; color: var(--primary); margin-bottom: 12px; display: block; }
+ 
+ .no-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 15px; }
+ .no-cell {
+ aspect-ratio: 1; background: var(--bg-card); border-radius: 12px;
+ display: flex; align-items: center; justify-content: center;
+ font-weight: bold; font-size: 1.1rem; position: relative;
+ }
+ .badge { position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; }
+
+ /* 3. プレイヤー画面 (フルスクリーンオーバーレイ) */
+ #screen-player {
+ position: fixed; inset: 0; background: var(--bg-dark); z-index: 500;
+ display: flex; flex-direction: column; padding: 40px 25px;
+ transform: translateY(100%); transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+ }
+ #screen-player.open { transform: translateY(0); }
+ .player-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+ .player-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+ .no-display { font-size: 6rem; font-weight: 900; line-height: 1; margin-bottom: 10px; color: white; }
+ .type-display { color: var(--primary); font-weight: bold; letter-spacing: 2px; margin-bottom: 40px; }
+ 
+ .control-panel { width: 100%; }
+ .seek-box { margin-bottom: 30px; }
+ input[type="range"] { width: 100%; height: 5px; accent-color: var(--primary); }
+ .time-labels { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-sub); margin-top: 8px; }
+
+ .speed-bar { display: flex; justify-content: center; gap: 8px; margin-bottom: 30px; }
+ .btn-spd { background: #1e293b; color: var(--text-sub); padding: 5px 12px; border-radius: 6px; font-size: 0.75rem; }
+ .btn-spd.active { background: var(--primary); color: white; }
+
+ .main-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+ .btn-circle { width: 70px; height: 70px; border-radius: 50%; background: var(--primary); color: white; font-size: 1.5rem; }
+ .btn-flat { background: none; color: white; font-size: 1.5rem; width: 50px; }
+
+ .record-box { background: #1e293b; padding: 15px; border-radius: 16px; width: 100%; }
+ .record-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px; }
+ .btn-rec { padding: 10px; border-radius: 8px; color: white; font-weight: bold; font-size: 0.8rem; }
+
+ /* 4. 暗記モード */
+ .vocab-card-wrap { padding: 20px; height: 100%; display: flex; flex-direction: column; }
+ .v-card {
+ background: linear-gradient(145deg, #1e293b, #0f172a);
+ flex: 0.8; border-radius: 30px; display: flex; flex-direction: column;
+ align-items: center; justify-content: center; position: relative;
+ box-shadow: 0 20px 40px rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.05);
+ }
+ .v-status-btn { position: absolute; top: 20px; right: 20px; padding: 6px 15px; border-radius: 20px; font-size: 0.75rem; color: white; }
+ .v-controls { padding: 20px 0; }
+ .mode-tabs { display: flex; gap: 5px; margin-bottom: 15px; }
+ .btn-tab { flex: 1; padding: 8px; background: #1e293b; color: var(--text-sub); border-radius: 8px; font-size: 0.75rem; }
+ .btn-tab.active { background: var(--primary); color: white; }
+ .range-box { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 10px; font-size: 0.8rem; }
+ .range-box input { width: 50px; background: #0f172a; border: 1px solid #334155; color: white; text-align: center; border-radius: 4px; }
+
+ /* ボトムナビ */
+ nav {
+ position: fixed; bottom: 0; width: 100%; height: 75px;
+ background: var(--nav-bg); backdrop-filter: blur(15px);
+ display: flex; justify-content: space-around; align-items: center;
+ border-top: 1px solid rgba(255,255,255,0.1); z-index: 400;
+ }
+ .nav-item { display: flex; flex-direction: column; align-items: center; color: var(--text-sub); text-decoration: none; font-size: 0.65rem; gap: 4px; }
+ .nav-item.active { color: var(--primary); }
+ .nav-item i { font-size: 1.3rem; }
+
+ /* 設定画面 */
+ #screen-settings { padding: 20px; }
+ .set-group { background: var(--bg-card); padding: 15px; border-radius: 16px; margin-bottom: 20px; }
+ .set-group h3 { margin-top: 0; font-size: 0.9rem; margin-bottom: 15px; }
+ .set-group input { width: 100%; padding: 12px; background: #0f172a; border: 1px solid #334155; color: white; border-radius: 8px; margin-bottom: 10px; }
+
+ /* トースト */
+ #toast {
+ position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
+ background: rgba(0,0,0,0.8); color: white; padding: 8px 20px;
+ border-radius: 20px; font-size: 0.8rem; z-index: 1000; display: none;
+ }
+
+ /* 状態別カラー */
+ .s-none { background: #475569; }
+ .s-bad { background: var(--danger); }
+ .s-normal { background: var(--warning); }
+ .s-ok { background: var(--success); }
+ </style>
+</head>
+<body>
+
+ <header>
+ <div class="study-stats">
+ <div class="time-badge">今日: <span id="today-m">0</span>分</div>
+ <button class="btn-sp btn-active" onclick="sendStudyplus()"><i class="fa-solid fa-share"></i> Studyplus</button>
+ </div>
+ <div onclick="showScreen('settings')" class="btn-active"><i class="fa-solid fa-gear" style="color:var(--text-sub)"></i></div>
+ </header>
+
+ <main>
+ <!-- 読み込み画面 -->
+ <section id="screen-load">
+ <div class="load-box">
+ <h2 style="margin-top:0">Ready to Study?</h2>
+ <p style="color:var(--text-sub); font-size:0.8rem; margin-bottom:20px;">ZIPファイルを読み込んで開始します</p>
+ 
+ <div class="file-input-group">
+ <label>① 英文音声ZIP</label>
+ <input type="file" id="f-en" accept=".zip">
+ </div>
+ <div class="file-input-group">
+ <label>② 見出し・語義ZIP</label>
+ <input type="file" id="f-voc" accept=".zip">
+ </div>
+ <div class="file-input-group">
+ <label>③ 例文・和訳ZIP</label>
+ <input type="file" id="f-ex" accept=".zip">
+ </div>
+
+ <div class="progress-wrapper" id="prog-wrap">
+ <div id="progress-bar"></div>
+ </div>
+ <div id="status-txt" style="font-size:0.75rem; color:var(--primary); margin:10px 0;"></div>
+
+ <button id="btn-ready" class="btn-start btn-active" disabled onclick="showScreen('list')">アプリを開始</button>
+ </div>
+ </section>
+
+ <!-- リスト画面 -->
+ <section id="screen-list" class="hidden">
+ <div id="list-home">
+ <div class="card-grid">
+ <div class="cat-card btn-active" onclick="openGrid('en', '英文音声')">
+ <i class="fa-solid fa-headphones-simple"></i>
+ <span>英文音声</span>
+ </div>
+ <div class="cat-card btn-active" onclick="openGrid('ex', '例文・和訳')">
+ <i class="fa-solid fa-language"></i>
+ <span>例文・和訳</span>
+ </div>
+ </div>
+ </div>
+ <div id="list-grid" class="hidden">
+ <div style="padding:15px; display:flex; align-items:center; gap:10px;">
+ <i class="fa-solid fa-chevron-left" onclick="closeGrid()"></i>
+ <h3 id="grid-title" style="margin:0"></h3>
+ </div>
+ <div class="no-grid" id="grid-container"></div>
+ </div>
+ </section>
+
+ <!-- 暗記モード -->
+ <section id="screen-vocab" class="hidden">
+ <div class="vocab-card-wrap">
+ <div class="mode-tabs">
+ <button class="btn-tab active" onclick="setVMode('all')">全て</button>
+ <button class="btn-tab" onclick="setVMode('weak')">苦手</button>
+ <button class="btn-tab" onclick="setVMode('range')">範囲</button>
+ </div>
+ <div id="v-range" class="range-box hidden">
+ <input type="number" id="v-from" value="1"> 〜 <input type="number" id="v-to" value="10">
+ </div>
+ <div class="v-card">
+ <button id="v-status" class="v-status-btn btn-active" onclick="cycleVStatus()">未出題</button>
+ <div class="no-display" id="v-no">01</div>
+ <div class="type-display">VOCABULARY</div>
+ </div>
+ <div class="v-controls">
+ <input type="range" id="v-seek" value="0" min="0" step="0.1">
+ <div class="main-controls" style="margin-top:20px;">
+ <button class="btn-flat btn-active" onclick="prevV()"><i class="fa-solid fa-backward-step"></i></button>
+ <button class="btn-flat btn-active" onclick="skip(-10)"><i class="fa-solid fa-rotate-left"></i></button>
+ <button class="btn-circle btn-active" onclick="togglePlay()"><i class="fa-solid fa-play" id="v-play-icon"></i></button>
+ <button class="btn-flat btn-active" onclick="skip(10)"><i class="fa-solid fa-rotate-right"></i></button>
+ <button class="btn-flat btn-active" onclick="nextV()"><i class="fa-solid fa-forward-step"></i></button>
+ </div>
+ <div style="display:flex; justify-content:center; gap:30px;">
+ <i id="v-rep" class="fa-solid fa-repeat btn-active" onclick="toggleRep()"></i>
+ <i id="v-shuf" class="fa-solid fa-shuffle btn-active" onclick="toggleShuf()"></i>
+ </div>
+ </div>
+ </div>
+ </section>
+
+ <!-- 設定画面 -->
+ <section id="screen-settings" class="hidden">
+ <h2>Settings</h2>
+ <div class="set-group">
+ <h3>Studyplus API</h3>
+ <label style="font-size:0.7rem; color:var(--text-sub)">アクセストークン</label>
+ <input type="password" id="sp-token" placeholder="Bearer token">
+ <label style="font-size:0.7rem; color:var(--text-sub)">教材ID</label>
+ <input type="text" id="sp-id" placeholder="Resource ID">
+ <button class="btn-start btn-active" style="padding:10px" onclick="saveSets()">保存する</button>
+ </div>
+ <div class="set-group">
+ <button onclick="clearData()" style="background:none; color:var(--danger); width:100%; border:1px solid var(--danger); padding:10px; border-radius:8px;">学習データの全消去</button>
+ </div>
+ </section>
+ </main>
+
+ <!-- プレイヤーオーバーレイ -->
+ <div id="screen-player">
+ <div class="player-header">
+ <i class="fa-solid fa-chevron-down btn-active" style="font-size:1.5rem" onclick="hidePlayer()"></i>
+ <div id="p-date" style="font-size:0.8rem; color:var(--text-sub)">未着手</div>
+ </div>
+ <div class="player-main">
+ <div class="no-display" id="p-no">01</div>
+ <div class="type-display" id="p-type">ENGLISH</div>
+ 
+ <div class="control-panel">
+ <div class="speed-bar">
+ <button class="btn-spd" onclick="setSpd(0.5)">0.5</button>
+ <button class="btn-spd" onclick="setSpd(0.75)">0.75</button>
+ <button class="btn-spd active" onclick="setSpd(1.0)">1.0</button>
+ <button class="btn-spd" onclick="setSpd(1.25)">1.25</button>
+ <button class="btn-spd" onclick="setSpd(1.5)">1.5</button>
+ <button class="btn-spd" onclick="setSpd(2.0)">2.0</button>
+ </div>
+ <div class="seek-box">
+ <input type="range" id="p-seek" value="0" min="0" step="0.1">
+ <div class="time-labels">
+ <span id="p-time-cur">0:00</span>
+ <span id="p-time-total">0:00</span>
+ </div>
+ </div>
+ <div class="main-controls">
+ <button class="btn-flat btn-active" onclick="changeNo(-1)"><i class="fa-solid fa-backward-step"></i></button>
+ <button class="btn-flat btn-active" onclick="skip(-10)"><i class="fa-solid fa-rotate-left"></i></button>
+ <button class="btn-circle btn-active" onclick="togglePlay()"><i class="fa-solid fa-play" id="p-play-icon"></i></button>
+ <button class="btn-flat btn-active" onclick="skip(10)"><i class="fa-solid fa-rotate-right"></i></button>
+ <button class="btn-flat btn-active" onclick="changeNo(1)"><i class="fa-solid fa-forward-step"></i></button>
+ </div>
+ <div class="record-box">
+ <div style="font-size:0.8rem; text-align:center">手応えを記録</div>
+ <div class="record-btns">
+ <button class="btn-rec btn-active s-bad" onclick="recordStatus(1)">苦手</button>
+ <button class="btn-rec btn-active s-normal" onclick="recordStatus(2)">普通</button>
+ <button class="btn-rec btn-active s-ok" onclick="recordStatus(3)">OK</button>
+ </div>
+ </div>
+ </div>
+ </div>
+ </div>
+
+ <!-- ナビゲーション -->
+ <nav>
+ <a href="#" class="nav-item active" id="nav-list" onclick="showScreen('list')">
+ <i class="fa-solid fa-headphones"></i><span>リスニング</span>
+ </a>
+ <a href="#" class="nav-item" id="nav-vocab" onclick="showScreen('vocab')">
+ <i class="fa-solid fa-book-open"></i><span>暗記モード</span>
+ </a>
+ </nav>
+
+ <div id="toast"></div>
+
+ <script>
+ const state = {
+ blobs: { en: [], voc: [], ex: [] },
+ curType: 'en',
+ curNo: 1,
+ isPlaying: false,
+ speed: 1.0,
+ studySec: 0,
+ vMode: 'all',
+ isShuf: false,
+ isRep: false,
+ vQueue: [],
+ vIdx: 0
+ };
+
+ const audio = new Audio();
+ audio.preservesPitch = true;
+
+ // --- ZIP解析 & 読み込み ---
+ async function loadZip(file, type) {
+ if(!file) return;
+ const zip = await JSZip.loadAsync(file);
+ const files = [];
+ zip.forEach((path, entry) => { if(path.endsWith('.mp3')) files.push(entry); });
+
+ const temp = new Array(74);
+ const prog = document.getElementById('prog-wrap');
+ const pBar = document.getElementById('progress-bar');
+ prog.style.display = 'block';
+
+ for(let i=0; i<files.length; i++) {
+ // ファイル名末尾の数字(1-74)を抽出
+ const match = files[i].name.match(/(\d+)\.mp3$/);
+ if(match) {
+ const num = parseInt(match[1]);
+ if(num >= 1 && num <= 74) {
+ const b = await files[i].async("blob");
+ temp[num-1] = URL.createObjectURL(b);
+ }
+ }
+ pBar.style.width = `${((i+1)/files.length)*100}%`;
+ }
+ state.blobs[type] = temp;
+ checkReady();
+ }
+
+ function checkReady() {
+ const count = ['en','voc','ex'].filter(t => state.blobs[t].some(b=>b)).length;
+ document.getElementById('status-txt').innerText = `読込完了: ${count}/3 ファイル`;
+ if(count === 3) document.getElementById('btn-ready').disabled = false;
+ }
+
+ document.getElementById('f-en').onchange = (e) => loadZip(e.target.files[0], 'en');
+ document.getElementById('f-voc').onchange = (e) => loadZip(e.target.files[0], 'voc');
+ document.getElementById('f-ex').onchange = (e) => loadZip(e.target.files[0], 'ex');
+
+ // --- 画面制御 ---
+ function showScreen(id) {
+ document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+ document.getElementById(`screen-${id}`).classList.remove('hidden');
+ document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+ const nav = document.getElementById(`nav-${id}`);
+ if(nav) nav.classList.add('active');
+ if(id === 'vocab') initVocab();
+ }
+
+ // --- リスニング・グリッド ---
+ function openGrid(type, title) {
+ state.curType = type;
+ document.getElementById('list-home').classList.add('hidden');
+ document.getElementById('list-grid').classList.remove('hidden');
+ document.getElementById('grid-title').innerText = title;
+ renderGrid();
+ }
+
+ function closeGrid() {
+ document.getElementById('list-home').classList.remove('hidden');
+ document.getElementById('list-grid').classList.add('hidden');
+ }
+
+ function renderGrid() {
+ const container = document.getElementById('grid-container');
+ container.innerHTML = '';
+ for(let i=1; i<=74; i++) {
+ const cell = document.createElement('div');
+ cell.className = 'no-cell btn-active';
+ cell.innerText = i;
+ const rec = localStorage.getItem(`rec_${state.curType}_${i}`);
+ if(rec) {
+ const status = JSON.parse(rec).status;
+ const b = document.createElement('div');
+ b.className = `badge ${status==1?'s-bad':status==2?'s-normal':'s-ok'}`;
+ cell.appendChild(b);
+ }
+ cell.onclick = () => showPlayer(i);
+ container.appendChild(cell);
+ }
+ }
+
+ // --- プレイヤー ---
+ function showPlayer(no) {
+ state.curNo = no;
+ document.getElementById('screen-player').classList.add('open');
+ loadAudio();
+ }
+
+ function hidePlayer() {
+ document.getElementById('screen-player').classList.remove('open');
+ audio.pause();
+ state.isPlaying = false;
+ updatePlayIcon();
+ }
+
+ function loadAudio() {
+ const blob = state.blobs[state.curType][state.curNo-1];
+ if(!blob) return toast("ファイルが見つかりません");
+ audio.src = blob;
+ audio.playbackRate = state.speed;
+ 
+ document.getElementById('p-no').innerText = state.curNo.toString().padStart(2, '0');
+ document.getElementById('p-type').innerText = state.curType==='en'?'ENGLISH':'EXAMPLE';
+ 
+ const rec = localStorage.getItem(`rec_${state.curType}_${state.curNo}`);
+ document.getElementById('p-date').innerText = rec ? JSON.parse(rec).date : '未着手';
+ 
+ audio.onloadedmetadata = () => {
+ document.getElementById('p-seek').max = audio.duration;
+ document.getElementById('p-time-total').innerText = formatT(audio.duration);
+ };
+ }
+
+ function togglePlay() {
+ if(state.isPlaying) {
+ audio.pause();
+ } else {
+ audio.play();
+ if(!document.getElementById('screen-player').classList.contains('open')) {
+ // 暗記モードの場合の記録
+ saveDate();
+ } else {
+ saveDate();
+ }
+ }
+ state.isPlaying = !state.isPlaying;
+ updatePlayIcon();
+ }
+
+ function updatePlayIcon() {
+ const icon = state.isPlaying ? '<i class="fa-solid fa-pause"></i>' : '<i class="fa-solid fa-play"></i>';
+ document.getElementById('p-play-icon').innerHTML = icon;
+ document.getElementById('v-play-icon').innerHTML = icon;
+ }
+
+ function skip(sec) { audio.currentTime += sec; }
+
+ function setSpd(s) {
+ state.speed = s;
+ audio.playbackRate = s;
+ document.querySelectorAll('.btn-spd').forEach(b => b.classList.toggle('active', parseFloat(b.innerText)===s));
+ }
+
+ function changeNo(d) {
+ state.curNo += d;
+ if(state.curNo < 1) state.curNo = 74;
+ if(state.curNo > 74) state.curNo = 1;
+ loadAudio();
+ if(state.isPlaying) audio.play();
+ }
+
+ audio.ontimeupdate = () => {
+ const cur = audio.currentTime;
+ document.getElementById('p-seek').value = cur;
+ document.getElementById('v-seek').value = cur;
+ document.getElementById('v-seek').max = audio.duration || 0;
+ document.getElementById('p-time-cur').innerText = formatT(cur);
+ };
+
+ document.getElementById('p-seek').oninput = (e) => audio.currentTime = e.target.value;
+ document.getElementById('v-seek').oninput = (e) => audio.currentTime = e.target.value;
+
+ // --- 暗記モードロジック ---
+ function initVocab() {
+ let list = [];
+ if(state.vMode === 'all') {
+ for(let i=1; i<=74; i++) list.push(i);
+ } else if(state.vMode === 'weak') {
+ for(let i=1; i<=74; i++) if(localStorage.getItem(`v_st_${i}`)==='bad') list.push(i);
+ } else {
+ const f = parseInt(document.getElementById('v-from').value);
+ const t = parseInt(document.getElementById('v-to').value);
+ for(let i=f; i<=t; i++) list.push(i);
+ }
+ if(state.isShuf) list.sort(() => Math.random() - 0.5);
+ state.vQueue = list;
+ state.vIdx = 0;
+ if(list.length > 0) loadV();
+ }
+
+ function loadV() {
+ state.curNo = state.vQueue[state.vIdx];
+ if(!state.curNo) return;
+ document.getElementById('v-no').innerText = state.curNo.toString().padStart(2, '0');
+ audio.src = state.blobs['voc'][state.curNo-1];
+ updateVStatusBtn();
+ }
+
+ function nextV() {
+ state.vIdx++;
+ if(state.vIdx >= state.vQueue.length) {
+ if(state.isRep) state.vIdx = 0;
+ else return (state.isPlaying=false, updatePlayIcon(), toast("終了しました"));
+ }
+ loadV();
+ if(state.isPlaying) audio.play();
+ }
+
+ function prevV() {
+ state.vIdx = Math.max(0, state.vIdx-1);
+ loadV();
+ if(state.isPlaying) audio.play();
+ }
+
+ audio.onended = () => {
+ if(!document.getElementById('screen-vocab').classList.contains('hidden')) {
+ if(state.isRep) { audio.currentTime = 0; audio.play(); } else { nextV(); }
+ } else {
+ state.isPlaying = false; updatePlayIcon();
+ }
+ };
+
+ function setVMode(m) {
+ state.vMode = m;
+ document.querySelectorAll('.btn-tab').forEach(b => b.classList.toggle('active', b.innerText.includes(m==='all'?'全て':m==='weak'?'苦手':'範囲')));
+ document.getElementById('v-range').classList.toggle('hidden', m!=='range');
+ initVocab();
+ }
+ function toggleShuf() { state.isShuf = !state.isShuf; document.getElementById('v-shuf').style.color = state.isShuf?'var(--primary)':'white'; initVocab(); }
+ function toggleRep() { state.isRep = !state.isRep; document.getElementById('v-rep').style.color = state.isRep?'var(--primary)':'white'; }
+
+ function cycleVStatus() {
+ const cur = localStorage.getItem(`v_st_${state.curNo}`) || 'none';
+ const next = cur==='none'?'bad':cur==='bad'?'ok':'none';
+ localStorage.setItem(`v_st_${state.curNo}`, next);
+ updateVStatusBtn();
+ }
+ function updateVStatusBtn() {
+ const s = localStorage.getItem(`v_st_${state.curNo}`) || 'none';
+ const b = document.getElementById('v-status');
+ b.innerText = s==='none'?'未出題':s==='bad'?'苦手':'OK';
+ b.style.background = s==='none'?'#475569':s==='bad'?'var(--danger)':'var(--success)';
+ }
+
+ // --- 記録 ---
+ function saveDate() {
+ const key = `rec_${state.curType}_${state.curNo}`;
+ const existing = JSON.parse(localStorage.getItem(key) || '{"status":0}');
+ existing.date = new Date().toLocaleDateString();
+ localStorage.setItem(key, JSON.stringify(existing));
+ }
+
+ function recordStatus(s) {
+ const key = `rec_${state.curType}_${state.curNo}`;
+ localStorage.setItem(key, JSON.stringify({status:s, date: new Date().toLocaleDateString()}));
+ toast("記録しました");
+ renderGrid();
+ }
+
+ // --- 学習時間 & Studyplus ---
+ function updateTime() {
+ if(state.isPlaying && !audio.paused) {
+ state.studySec++;
+ const today = new Date().toISOString().split('T')[0];
+ localStorage.setItem(`time_${today}`, state.studySec);
+ document.getElementById('today-m').innerText = Math.floor(state.studySec/60);
+ }
+ }
+ setInterval(updateTime, 1000);
+
+ async function sendStudyplus() {
+ const token = localStorage.getItem('sp_t');
+ const id = localStorage.getItem('sp_id');
+ const min = Math.floor(state.studySec/60);
+ if(!token || !id) return (toast("設定からAPI情報を入力してください"), showScreen('settings'));
+ if(min === 0) return toast("1分以上の学習が必要です");
+
+ try {
+ const res = await fetch('https://api.studyplus.jp/v1/study_records', {
+ method: 'POST',
+ headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+ body: JSON.stringify({ subject_id: id, study_time: min*60, comment: "速読英熟語 音声学習" })
+ });
+ if(res.ok) {
+ toast("Studyplusに送信成功！");
+ state.studySec = 0;
+ localStorage.setItem(`time_${new Date().toISOString().split('T')[0]}`, 0);
+ document.getElementById('today-m').innerText = 0;
+ } else { toast("送信失敗。設定を確認してください"); }
+ } catch(e) { toast("通信エラー"); }
+ }
+
+ function saveSets() {
+ localStorage.setItem('sp_t', document.getElementById('sp-token').value);
+ localStorage.setItem('sp_id', document.getElementById('sp-id').value);
+ toast("保存しました");
+ }
+
+ // --- 初期化 ---
+ window.onload = () => {
+ const today = new Date().toISOString().split('T')[0];
+ state.studySec = parseInt(localStorage.getItem(`time_${today}`) || '0');
+ document.getElementById('today-m').innerText = Math.floor(state.studySec/60);
+ document.getElementById('sp-token').value = localStorage.getItem('sp_t') || '';
+ document.getElementById('sp-id').value = localStorage.getItem('sp_id') || '';
+ };
+
+ function formatT(s) {
+ const m = Math.floor(s/60);
+ const sec = Math.floor(s%60);
+ return `${m}:${sec.toString().padStart(2,'0')}`;
+ }
+ function toast(m) {
+ const t = document.getElementById('toast');
+ t.innerText = m; t.style.display = 'block';
+ setTimeout(()=>t.style.display='none', 2000);
+ }
+ function clearData() {
+ if(confirm("全ての記録をリセットしますか？")) { localStorage.clear(); location.reload(); }
+ }
+ </script>
+</body>
+</html>
